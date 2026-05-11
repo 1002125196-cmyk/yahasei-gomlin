@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>איקס עיגול אקולוגיה - כיתה ח</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Assistant', sans-serif;
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .cell {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+        }
+
+        .cell:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .cell.x { color: #ffffff; text-shadow: 0 0 10px rgba(255, 255, 255, 0.5); }
+        .cell.o { color: #1a202c; text-shadow: 0 0 10px rgba(0, 0, 0, 0.2); }
+
+        .winning-cell {
+            background: rgba(255, 255, 255, 0.5) !important;
+            animation: pulse 1s infinite alternate;
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        #feedback-icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+            display: block;
+        }
+
+        input::placeholder {
+            color: rgba(255, 255, 255, 0.7);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="glass-panel p-6 rounded-3xl w-full max-w-md mx-4 text-white text-center">
+        <h1 class="text-3xl font-bold mb-2">איקס עיגול אקולוגי</h1>
+        <p class="mb-6 text-sm opacity-90">יחסי גומלין - כיתה ח</p>
+        
+        <!-- דף כניסת שמות -->
+        <div id="setup" class="space-y-6">
+            <div class="space-y-4 text-right">
+                <div>
+                    <label class="block mb-1 font-medium">שם שחקן X:</label>
+                    <input type="text" id="playerX-name" placeholder="הכנס שם..." class="w-full p-3 rounded-xl bg-white/20 border border-white/30 text-white outline-none focus:bg-white/30 transition">
+                </div>
+                <div id="playerO-container">
+                    <label class="block mb-1 font-medium">שם שחקן O:</label>
+                    <input type="text" id="playerO-name" placeholder="הכנס שם..." class="w-full p-3 rounded-xl bg-white/20 border border-white/30 text-white outline-none focus:bg-white/30 transition">
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <p class="text-lg font-medium">בחר מצב משחק:</p>
+                <div class="flex gap-4 justify-center">
+                    <button onclick="startGame('pvp')" class="flex-1 bg-white/30 hover:bg-white/40 py-3 rounded-xl transition font-bold">משחק זוגי</button>
+                    <button onclick="startGame('pvc')" class="flex-1 bg-white/30 hover:bg-white/40 py-3 rounded-xl transition font-bold">נגד המחשב</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- לוח המשחק -->
+        <div id="game-container" class="hidden">
+            <div class="mb-4 py-1 px-4 bg-black/10 rounded-full inline-block text-lg" id="status">
+                תור: <span id="display-current-name" class="font-bold underline"></span> (<span id="current-player" class="font-bold">X</span>)
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 mb-6" id="board"></div>
+
+            <div class="flex gap-4 justify-center">
+                <button onclick="resetGame()" class="bg-white text-green-700 px-6 py-2 rounded-full font-bold hover:bg-green-50 transition shadow-lg">אתחול</button>
+                <button onclick="backToMenu()" class="bg-black/10 text-white px-6 py-2 rounded-full font-bold hover:bg-black/20 transition">תפריט</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- מודל שאלות -->
+    <div id="question-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white text-gray-800 p-6 rounded-2xl max-w-md w-full shadow-2xl overflow-y-auto max-h-[90vh]">
+            <div id="feedback-container" class="hidden text-center mb-4">
+                <span id="feedback-icon"></span>
+                <div id="feedback-text" class="p-3 rounded-lg font-bold text-lg"></div>
+            </div>
+
+            <div id="question-content">
+                <div class="mb-2 text-sm font-bold text-green-600 uppercase tracking-wide">שאלה באקולוגיה לשחקן: <span id="q-player-name"></span></div>
+                <h2 id="question-text" class="text-xl font-bold mb-6 leading-tight text-right"></h2>
+                <div id="options-container" class="grid grid-cols-1 gap-3 mb-4"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- מודל סיום -->
+    <div id="result-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-8 rounded-2xl text-center max-w-sm w-full mx-4 shadow-2xl text-gray-800">
+            <h2 id="result-title" class="text-3xl font-bold mb-4"></h2>
+            <p id="result-text" class="text-lg mb-6"></p>
+            <button onclick="closeResultModal()" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold hover:bg-green-700 transition">שחק שוב</button>
+        </div>
+    </div>
+
+    <!-- אלמנט אודיו לצליל ניצחון -->
+    <audio id="win-sound" src="https://assets.mixkit.co/active_storage/sfx/2020/2020-preview.mp3"></audio>
+
+    <script>
+        const questions = [
+            { q: "דבורה האוספת צוף מפרח ובמקביל מאביקה אותו היא דוגמה ל:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 0 },
+            { q: "כינה החיה על ראשו של ילד וניזונה מדמו היא דוגמה ל:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 1 },
+            { q: "שני עצי אורן הצומחים קרוב זה לזה וזקוקים לאותו אור ומים מקיימים:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 2 },
+            { q: "אריה הצד צבי וניזון ממנו הוא דוגמה ל:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 3 },
+            { q: "הציפור 'רלית' מנקה את שיני התנין משאריות מזון. התנין מקבל פה נקי והציפור מקבלת אוכל. זהו קשר של:", options: ["תחרות", "טפילות", "טורף-נטרף", "הדדיות"], correct: 3 },
+            { q: "אצות קטנות החיות בתוך גוף האלמוג ומספקות לו מזון בתמורה להגנה. זהו קשר של:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 0 },
+            { q: "קרצייה הנצמדת לכלב וגורמת לו למחלות:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 1 },
+            { q: "זאב הצד ארנבת ביער:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 3 },
+            { q: "חיידקים במעי האדם המייצרים ויטמינים ומקבלים מקום מחיה ואוכל:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 0 },
+            { q: "שתי ציפורים מאותו מין הנלחמות על מקום קינון על הענף:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 2 },
+            { q: "צמח המטפס על עץ אחר, חודר לצינורות ההובלה שלו ושואב ממנו מים:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 1 },
+            { q: "נחש הבולע עכבר:", options: ["הדדיות", "טפילות", "תחרות", "טורף-נטרף"], correct: 3 },
+            { q: "ביחסי גומלין מסוג הדדיות (+/+):", options: ["שני הצדדים נפגעים", "אחד נהנה ואחד נפגע", "שני הצדדים נהנים", "אף אחד לא נהנה"], correct: 2 },
+            { q: "ביחסי גומלין מסוג טפילות (+/-):", options: ["שני הצדדים נהנים", "הטפיל נהנה והפונדקאי נפגע", "הפונדקאי נהנה והטפיל נפגע", "שני הצדדים נפגעים"], correct: 1 },
+            { q: "ביחסי גומלין מסוג תחרות (-/-):", options: ["שני הצדדים עלולים להיפגע", "שני הצדדים נהנים", "אין השפעה על אף צד", "רק צד אחד נפגע"], correct: 0 }
+        ];
+
+        let availableQuestions = [...questions];
+        let board = ["", "", "", "", "", "", "", "", ""];
+        let currentPlayer = "X";
+        let gameActive = true;
+        let gameMode = 'pvp';
+        let pendingMove = null;
+        let names = { X: "שחקן 1", O: "שחקן 2" };
+
+        const boardElement = document.getElementById('board');
+        const setupElement = document.getElementById('setup');
+        const gameContainer = document.getElementById('game-container');
+        const questionModal = document.getElementById('question-modal');
+        const resultModal = document.getElementById('result-modal');
+        const winSound = document.getElementById('win-sound');
+
+        function startGame(mode) {
+            gameMode = mode;
+            
+            // קליטת שמות
+            const nameX = document.getElementById('playerX-name').value.trim();
+            const nameO = document.getElementById('playerO-name').value.trim();
+            
+            names.X = nameX || "שחקן X";
+            names.O = mode === 'pvc' ? "המחשב" : (nameO || "שחקן O");
+
+            setupElement.classList.add('hidden');
+            gameContainer.classList.remove('hidden');
+            updateStatus();
+            createBoard();
+        }
+
+        function updateStatus() {
+            document.getElementById('display-current-name').innerText = names[currentPlayer];
+            document.getElementById('current-player').innerText = currentPlayer;
+        }
+
+        function createBoard() {
+            boardElement.innerHTML = "";
+            board.forEach((_, index) => {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.setAttribute('data-index', index);
+                cell.addEventListener('click', handleCellClick);
+                boardElement.appendChild(cell);
+            });
+        }
+
+        function handleCellClick(e) {
+            const index = parseInt(e.target.getAttribute('data-index'));
+            if (board[index] !== "" || !gameActive || pendingMove !== null) return;
+            if (gameMode === 'pvc' && currentPlayer === 'O') return;
+            askQuestion(index);
+        }
+
+        function askQuestion(index) {
+            pendingMove = index;
+            if (availableQuestions.length === 0) availableQuestions = [...questions];
+
+            const qIndex = Math.floor(Math.random() * availableQuestions.length);
+            const question = availableQuestions.splice(qIndex, 1)[0];
+
+            document.getElementById('q-player-name').innerText = names[currentPlayer];
+            document.getElementById('question-text').innerText = question.q;
+            document.getElementById('question-content').classList.remove('hidden');
+            document.getElementById('feedback-container').classList.add('hidden');
+            
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = "";
+
+            question.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-right p-3 border-2 border-gray-200 rounded-xl hover:border-green-500 hover:bg-green-50 transition font-medium";
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(idx, question.correct);
+                optionsContainer.appendChild(btn);
+            });
+
+            questionModal.classList.remove('hidden');
+        }
+
+        function checkAnswer(selected, correct) {
+            const feedbackContainer = document.getElementById('feedback-container');
+            const feedbackText = document.getElementById('feedback-text');
+            const feedbackIcon = document.getElementById('feedback-icon');
+            const questionContent = document.getElementById('question-content');
+            const btns = document.querySelectorAll('#options-container button');
+            
+            btns.forEach(b => b.disabled = true);
+
+            const isCorrect = selected === correct;
+            
+            if (isCorrect) {
+                feedbackIcon.innerText = "😊"; 
+                feedbackText.innerText = `כל הכבוד ${names[currentPlayer]}! המשבצת שלך.`;
+                feedbackText.className = "p-3 rounded-lg font-bold text-lg bg-green-100 text-green-700";
+            } else {
+                feedbackIcon.innerText = "😢"; 
+                const opponentName = currentPlayer === "X" ? names.O : names.X;
+                feedbackText.innerText = `טעות! המשבצת עוברת ל-${opponentName}.`;
+                feedbackText.className = "p-3 rounded-lg font-bold text-lg bg-red-100 text-red-700";
+            }
+
+            btns[selected].classList.add(isCorrect ? 'border-green-600' : 'border-red-600');
+            btns[correct].classList.add('bg-green-200', 'border-green-600');
+
+            setTimeout(() => {
+                questionContent.classList.add('hidden');
+                feedbackContainer.classList.remove('hidden');
+                
+                setTimeout(() => {
+                    questionModal.classList.add('hidden');
+                    const finalPlayer = isCorrect ? currentPlayer : (currentPlayer === "X" ? "O" : "X");
+                    executeMove(pendingMove, finalPlayer);
+                    pendingMove = null;
+
+                    if (gameActive && gameMode === 'pvc' && currentPlayer === 'O') {
+                        setTimeout(computerTurn, 800);
+                    }
+                }, 1800); 
+            }, 600);
+        }
+
+        function computerTurn() {
+            if (!gameActive) return;
+            const available = board.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+            if (available.length > 0) {
+                const move = available[Math.floor(Math.random() * available.length)];
+                executeMove(move, "O");
+            }
+        }
+
+        function executeMove(index, player) {
+            board[index] = player;
+            const cell = boardElement.children[index];
+            cell.innerText = player;
+            cell.classList.add(player.toLowerCase());
+            
+            if (checkWin()) return;
+            if (checkDraw()) return;
+
+            currentPlayer = currentPlayer === "X" ? "O" : "X";
+            updateStatus();
+        }
+
+        function checkWin() {
+            const wins = [
+                [0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]
+            ];
+
+            for (let condition of wins) {
+                const [a, b, c] = condition;
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    gameActive = false;
+                    [a, b, c].forEach(idx => boardElement.children[idx].classList.add('winning-cell'));
+                    
+                    triggerWinEffects();
+                    
+                    const winnerName = names[board[a]];
+                    showResult(`השחקן ${winnerName} ניצח!`, `מזל טוב ${winnerName}, הוכחת שליטה מצוינת ביחסי גומלין!`);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function triggerWinEffects() {
+            winSound.play().catch(e => console.log("Sound play prevented"));
+
+            const duration = 3 * 1000;
+            const end = Date.now() + duration;
+
+            (function frame() {
+                confetti({
+                    particleCount: 3,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0 },
+                    colors: ['#ffffff', '#38ef7d', '#11998e']
+                });
+                confetti({
+                    particleCount: 3,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1 },
+                    colors: ['#ffffff', '#38ef7d', '#11998e']
+                });
+
+                if (Date.now() < end) {
+                    requestAnimationFrame(frame);
+                }
+            }());
+        }
+
+        function checkDraw() {
+            if (!board.includes("")) {
+                gameActive = false;
+                showResult("תיקו!", "שניכם מבינים היטב ביחסי גומלין.");
+                return true;
+            }
+            return false;
+        }
+
+        function showResult(title, text) {
+            document.getElementById('result-title').innerText = title;
+            document.getElementById('result-text').innerText = text;
+            resultModal.classList.remove('hidden');
+        }
+
+        function closeResultModal() {
+            resultModal.classList.add('hidden');
+            resetGame();
+        }
+
+        function resetGame() {
+            board = ["", "", "", "", "", "", "", "", ""];
+            currentPlayer = "X";
+            gameActive = true;
+            availableQuestions = [...questions];
+            updateStatus();
+            createBoard();
+        }
+
+        function backToMenu() {
+            gameContainer.classList.add('hidden');
+            setupElement.classList.remove('hidden');
+            resetGame();
+        }
+    </script>
+</body>
+</html>
+
